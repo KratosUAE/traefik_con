@@ -48,3 +48,80 @@ func TestParseCLF_POST(t *testing.T) {
 		t.Errorf("DownstreamStatus = %d, want %d", log.DownstreamStatus, 404)
 	}
 }
+
+func TestParseCLF_TraefikExtended(t *testing.T) {
+	line := []byte(`20.46.151.106 - - [05/Mar/2026:11:47:17 +0000] "HEAD / HTTP/2.0" 200 0 "-" "-" 1 "site@docker" "http://172.18.0.2:80" 1ms`)
+
+	log, err := ParseCLF(line)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if log.ClientHost != "20.46.151.106" {
+		t.Errorf("ClientHost = %q, want %q", log.ClientHost, "20.46.151.106")
+	}
+	if log.RequestMethod != "HEAD" {
+		t.Errorf("RequestMethod = %q, want %q", log.RequestMethod, "HEAD")
+	}
+	if log.RequestPath != "/" {
+		t.Errorf("RequestPath = %q, want %q", log.RequestPath, "/")
+	}
+	if log.DownstreamStatus != 200 {
+		t.Errorf("DownstreamStatus = %d, want %d", log.DownstreamStatus, 200)
+	}
+	if log.Duration != 1_000_000 {
+		t.Errorf("Duration = %d, want %d (1ms)", log.Duration, 1_000_000)
+	}
+	if log.StartUTC == "" {
+		t.Error("StartUTC should be set from CLF timestamp")
+	}
+}
+
+func TestParseCLF_TraefikDurationVariants(t *testing.T) {
+	tests := []struct {
+		name     string
+		line     string
+		wantDur  int64
+		wantStat int
+	}{
+		{
+			"milliseconds",
+			`1.2.3.4 - - [01/Jan/2026:00:00:00 +0000] "GET / HTTP/1.1" 301 0 "-" "-" 1 "r@d" "http://x" 250ms`,
+			250_000_000,
+			301,
+		},
+		{
+			"seconds",
+			`1.2.3.4 - - [01/Jan/2026:00:00:00 +0000] "GET /slow HTTP/1.1" 504 0 "-" "-" 1 "r@d" "http://x" 5s`,
+			5_000_000_000,
+			504,
+		},
+		{
+			"microseconds",
+			`1.2.3.4 - - [01/Jan/2026:00:00:00 +0000] "GET /fast HTTP/1.1" 200 100 "-" "-" 1 "r@d" "http://x" 100us`,
+			100_000,
+			200,
+		},
+		{
+			"no duration (plain CLF)",
+			`1.2.3.4 - - [01/Jan/2026:00:00:00 +0000] "GET / HTTP/1.1" 404 0`,
+			0,
+			404,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			log, err := ParseCLF([]byte(tt.line))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if log.DownstreamStatus != tt.wantStat {
+				t.Errorf("DownstreamStatus = %d, want %d", log.DownstreamStatus, tt.wantStat)
+			}
+			if log.Duration != tt.wantDur {
+				t.Errorf("Duration = %d, want %d", log.Duration, tt.wantDur)
+			}
+		})
+	}
+}
