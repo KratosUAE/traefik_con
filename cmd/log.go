@@ -56,7 +56,7 @@ func runLog(cmd *cobra.Command, args []string) error {
 }
 
 // tailLog streams the access log from the container and displays the last N lines
-// using a ring buffer — avoiding loading the entire file into memory.
+// using a ring buffer of parsed entries — avoiding loading the entire file into memory.
 func tailLog(cmd *cobra.Command, opts filter.Options) error {
 	reader, err := dockerClient.CopyFileStream(cmd.Context(), accessLogPath)
 	if err != nil {
@@ -64,10 +64,11 @@ func tailLog(cmd *cobra.Command, opts filter.Options) error {
 	}
 	defer reader.Close()
 
-	// Ring buffer to hold the last logN lines.
-	ring := make([][]byte, logN)
+	// Ring buffer of parsed + filtered entries (avoids a second parsing pass).
+	ring := make([]*parser.AccessLog, logN)
 	pos := 0
 	total := 0
+	skipFilter := filter.IsEmpty(opts)
 
 	var parse parser.ParseFunc
 	scanner := bufio.NewScanner(reader)
@@ -77,15 +78,20 @@ func tailLog(cmd *cobra.Command, opts filter.Options) error {
 			continue
 		}
 
-		// Detect format from the very first non-empty line.
 		if parse == nil {
 			parse = parser.NewParser(b)
 		}
 
-		// Copy bytes into the ring buffer (scanner reuses its internal buffer).
-		line := make([]byte, len(b))
-		copy(line, b)
-		ring[pos%logN] = line
+		entry, err := parse(b)
+		if err != nil {
+			continue
+		}
+
+		if !skipFilter && !filter.Match(entry, opts) {
+			continue
+		}
+
+		ring[pos%logN] = entry
 		pos++
 		total++
 	}
@@ -99,31 +105,18 @@ func tailLog(cmd *cobra.Command, opts filter.Options) error {
 	}
 
 	// Reconstruct ordered slice from the ring buffer.
-	var lines [][]byte
+	var entries []*parser.AccessLog
 	if total <= logN {
-		lines = ring[:total]
+		entries = ring[:total]
 	} else {
 		start := pos % logN
-		lines = make([][]byte, logN)
+		entries = make([]*parser.AccessLog, logN)
 		for i := 0; i < logN; i++ {
-			lines[i] = ring[(start+i)%logN]
+			entries[i] = ring[(start+i)%logN]
 		}
 	}
 
-	for _, line := range lines {
-		if len(line) == 0 {
-			continue
-		}
-
-		entry, err := parse(line)
-		if err != nil {
-			continue
-		}
-
-		if !filter.IsEmpty(opts) && !filter.Match(entry, opts) {
-			continue
-		}
-
+	for _, entry := range entries {
 		printLogEntry(entry)
 	}
 
