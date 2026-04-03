@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 
 	"github.com/docker/docker/api/types"
@@ -119,17 +120,29 @@ func (c *Client) CopyFileStream(ctx context.Context, path string) (io.ReadCloser
 }
 
 // FindAcmePath inspects container mounts to locate the acme.json path inside the container.
-// It looks for a mount whose target contains "acme.json". If none is found, it defaults
-// to /etc/traefik/acme.json.
+// First checks for a direct acme.json file mount, then looks for common Let's Encrypt
+// directory mounts (letsencrypt, acme, ssl, certs). Falls back to /etc/traefik/acme.json.
 func (c *Client) FindAcmePath(ctx context.Context) (string, error) {
 	inspect, err := c.cli.ContainerInspect(ctx, c.containerID)
 	if err != nil {
 		return "", fmt.Errorf("docker: failed to inspect container: %w", err)
 	}
 
+	// Check for direct acme.json file mount.
 	for _, m := range inspect.Mounts {
-		if strings.Contains(m.Destination, "acme.json") {
+		if strings.HasSuffix(m.Destination, "acme.json") {
 			return m.Destination, nil
+		}
+	}
+
+	// Check for common Let's Encrypt directory mounts.
+	leDirs := []string{"letsencrypt", "acme", "ssl", "certs", "certificates"}
+	for _, m := range inspect.Mounts {
+		base := strings.ToLower(filepath.Base(m.Destination))
+		for _, d := range leDirs {
+			if base == d {
+				return filepath.Join(m.Destination, "acme.json"), nil
+			}
 		}
 	}
 
