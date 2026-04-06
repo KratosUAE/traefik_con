@@ -20,7 +20,7 @@ CLI tool for monitoring [Traefik](https://traefik.io/) reverse proxy. Connects t
 ### From source
 
 ```bash
-git clone https://github.com/<owner>/traefik_con.git
+git clone https://github.com/KratosUAE/traefik_con.git
 cd traefik_con
 go build -o traefik_con .
 ```
