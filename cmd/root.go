@@ -20,10 +20,14 @@ var (
 	containerName string
 )
 
+// Version is set at build time or defaults to dev.
+var Version = "0.0.1"
+
 var rootCmd = &cobra.Command{
-	Use:   "traefik_con",
-	Short: "Traefik monitoring tool",
-	Long:  "CLI tool for monitoring Traefik: logs, analytics, certificates, version.",
+	Use:     "traefik_con",
+	Short:   "Traefik monitoring tool",
+	Long:    "CLI tool for monitoring Traefik: logs, analytics, certificates, version.",
+	Version: Version,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		// Load IPINFO_TOKEN from ~/.aux/.env.
 		loadEnv()
