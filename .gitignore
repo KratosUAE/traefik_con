@@ -13,3 +13,11 @@ Thumbs.db
 
 # Go
 vendor/
+
+# Internal dev
+.agent/
+.serena/
+spec.md
+
+# Claude
+.claude/
