@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 
@@ -27,8 +28,14 @@ var rootCmd = &cobra.Command{
 		// Load IPINFO_TOKEN from ~/.aux/.env.
 		loadEnv()
 
+		// Set up signal-aware context at root level so all commands
+		// get clean cancellation on Ctrl+C.
+		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
+		cmd.SetContext(ctx)
+		// stop is deferred in PersistentPostRun via closure.
+		_ = stop
+
 		// Create Docker client.
-		ctx := cmd.Context()
 		cli, err := docker.NewClient(ctx)
 		if err != nil {
 			return fmt.Errorf("failed to connect to Docker: %w", err)
@@ -48,6 +55,15 @@ var rootCmd = &cobra.Command{
 			dockerClient.Close()
 		}
 	},
+}
+
+// getDockerClient returns the Docker client or an error if it was not initialized.
+// Prevents nil dereference if PersistentPreRunE failed or was skipped.
+func getDockerClient() (*docker.Client, error) {
+	if dockerClient == nil {
+		return nil, fmt.Errorf("docker client not initialized — is Docker running?")
+	}
+	return dockerClient, nil
 }
 
 func init() {

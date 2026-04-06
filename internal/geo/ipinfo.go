@@ -76,12 +76,14 @@ func Lookup(ctx context.Context, cache *Cache, ips []string, token string) error
 
 // lookupIP queries ipinfo.io for a single IP.
 func lookupIP(ctx context.Context, client *http.Client, ip, token string) (GeoEntry, error) {
-	url := fmt.Sprintf("https://ipinfo.io/%s?token=%s", ip, token)
+	url := fmt.Sprintf("https://ipinfo.io/%s", ip)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return GeoEntry{}, fmt.Errorf("geo: failed to create request for %s: %w", ip, err)
 	}
+
+	req.Header.Set("Authorization", "Bearer "+token)
 
 	resp, err := client.Do(req)
 	if err != nil {

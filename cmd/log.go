@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"os/signal"
 
 	"github.com/spf13/cobra"
 
@@ -124,9 +123,9 @@ func tailLog(cmd *cobra.Command, opts filter.Options) error {
 }
 
 // followLog streams the access log in real-time using tail -f.
+// Context cancellation is handled at the root level via signal.NotifyContext.
 func followLog(cmd *cobra.Command, opts filter.Options) error {
-	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt)
-	defer stop()
+	ctx := cmd.Context()
 
 	reader, err := dockerClient.ExecStream(ctx, []string{"tail", "-f", accessLogPath})
 	if err != nil {
